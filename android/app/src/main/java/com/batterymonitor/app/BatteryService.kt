@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
@@ -76,8 +77,7 @@ class BatteryService : Service() {
     private suspend fun sendReport() {
         val batteryManager = getSystemService(BATTERY_SERVICE) as BatteryManager
         val level = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val tempRaw = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_TEMPERATURE)
-        val temperature = if (tempRaw > 0) tempRaw / 10f else null
+        val temperature = getBatteryTemperature(batteryManager)
         val status = getBatteryStatus(batteryManager)
 
         val result = apiClient.sendBatteryReport(level, temperature, status)
@@ -107,6 +107,18 @@ class BatteryService : Service() {
             BatteryManager.BATTERY_STATUS_FULL -> "Full"
             BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not Charging"
             else -> "Unknown"
+        }
+    }
+
+    private fun getBatteryTemperature(batteryManager: BatteryManager): Float? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val raw = batteryManager.getIntProperty(6) // BATTERY_PROPERTY_TEMPERATURE
+            if (raw > 0) raw / 10f else null
+        } else {
+            @Suppress("DEPRECATION")
+            val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val raw = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+            if (raw > 0) raw / 10f else null
         }
     }
 

@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ./server/config.yaml:/app/config.yaml
+      - ./server/.env:/app/.env
       - ./data:/app/data
       - adb_keys:/root/.android
     network_mode: host

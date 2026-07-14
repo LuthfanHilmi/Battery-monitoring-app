@@ -23,6 +23,14 @@ android/local.properties
 # OS
 .DS_Store
 Thumbs.db
+nul
 
 # Docker
 adb_keys/
+
+# Environment
+.env
+**/.env
+
+#session opencode
+session-opencode.json

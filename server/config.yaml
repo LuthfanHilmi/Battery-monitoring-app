@@ -1,7 +1,5 @@
 telegram:
-  token: "YOUR_BOT_TOKEN_HERE"
-  allowed_user_ids:
-    - 123456789
+  allowed_user_ids: []
 
 adb:
   default_port: 5555
@@ -13,7 +11,6 @@ adb:
 api:
   port: 8000
   host: "0.0.0.0"
-  api_key: "ganti_dengan_key_acak_yang_kuat"
 
 database:
   path: "data/battery_monitor.db"
