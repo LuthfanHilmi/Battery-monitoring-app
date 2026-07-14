@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Battery Monitor</string>
+    <string name="channel_name">Battery Monitor Service</string>
+    <string name="channel_desc">Mengirim data baterai ke server</string>
+    <string name="service_running">Battery Monitor aktif</string>
+    <string name="btn_settings">Pengaturan</string>
+    <string name="btn_start">Mulai Monitoring</string>
+    <string name="btn_stop">Hentikan</string>
+    <string name="label_server_url">URL Server</string>
+    <string name="label_api_key">API Key</string>
+    <string name="label_interval">Interval (menit)</string>
+    <string name="label_device_name">Nama Device</string>
+    <string name="hint_server_url">http://192.168.1.100:8000</string>
+    <string name="label_status">Status</string>
+    <string name="label_last_sent">Terakhir Kirim</string>
+    <string name="label_battery">Baterai</string>
+</resources>

@@ -1,0 +1,21 @@
+telegram:
+  token: "YOUR_BOT_TOKEN_HERE"
+  allowed_user_ids:
+    - 123456789
+
+adb:
+  default_port: 5555
+  connect_timeout: 5
+  polling_interval_minutes: 5
+  subnet_scan_interval_minutes: 30
+  subnet: "192.168.1.0/24"
+
+api:
+  port: 8000
+  host: "0.0.0.0"
+  api_key: "ganti_dengan_key_acak_yang_kuat"
+
+database:
+  path: "data/battery_monitor.db"
+  cleanup_days: 30
+  device_offline_days: 7
