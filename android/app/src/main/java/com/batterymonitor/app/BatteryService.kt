@@ -51,8 +51,13 @@ class BatteryService : Service() {
             return START_NOT_STICKY
         }
 
-        val notification = createNotification("Memulai monitoring...")
-        startForeground(NOTIFICATION_ID, notification)
+        try {
+            val notification = createNotification("Memulai monitoring...")
+            startForeground(NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         scope = CoroutineScope(Dispatchers.Default + Job())
 
@@ -80,7 +85,7 @@ class BatteryService : Service() {
         val temperature = getBatteryTemperature(batteryManager)
         val status = getBatteryStatus(batteryManager)
 
-        val result = apiClient.sendBatteryReport(level, temperature, status)
+        val result = apiClient.sendBatteryReport(prefs.deviceId, level, temperature, status, prefs.deviceName)
 
         val notificationText = if (result.success) {
             "Terakhir: $level% | ${temperature ?: "?"}°C | $status"
