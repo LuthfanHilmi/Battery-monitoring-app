@@ -27,8 +27,8 @@ class Handlers:
         text = (
             "🔋 *Battery Monitor Bot*\n\n"
             "Commands:\n"
-            "/status - Battery semua device\n"
-            "/status <nama> - Device tertentu\n"
+            "/cek - Battery semua device\n"
+            "/cek <nama> - Device tertentu\n"
             "/history <nama> - Summary 24 jam\n"
             "/register <ip> <nama> - Daftarkan device ADB baru\n"
             "/devices - List semua device terdaftar\n"
@@ -37,13 +37,56 @@ class Handlers:
         )
         await update.message.reply_text(text, parse_mode="Markdown")
 
+    async def _gather_live_data(self):
+        now = datetime.utcnow()
+        devices = await self.storage.get_all_devices()
+        results = []
+
+        for d in devices:
+            if d["device_type"] == "adb":
+                info = await self.adb.get_battery_info(d["ip_address"], d["port"])
+                if info:
+                    await self.storage.update_device_last_seen(d["id"], now.isoformat())
+                    await self.storage.insert_battery_log(
+                        d["id"], info["level"], info["temperature"], info["status"]
+                    )
+                    results.append({
+                        "name": d["name"],
+                        "level": info["level"],
+                        "status": info["status"],
+                        "recorded_at": now.isoformat(),
+                        "online": True,
+                    })
+                else:
+                    results.append({
+                        "name": d["name"],
+                        "online": False,
+                    })
+            else:
+                latest = await self._get_latest_app_log(d["id"])
+                if latest:
+                    offline = now - timedelta(minutes=10) > datetime.fromisoformat(latest["recorded_at"])
+                    results.append({
+                        "name": d["name"],
+                        "level": latest["level"],
+                        "status": latest["status"],
+                        "recorded_at": latest["recorded_at"],
+                        "online": not offline,
+                    })
+                else:
+                    results.append({
+                        "name": d["name"],
+                        "online": None,
+                    })
+
+        return results, now
+
     async def status(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self._auth(update):
             await update.message.reply_text("⛔ Unauthorized")
             return
 
         args = context.args
-        now = datetime.utcnow()
 
         if args:
             name = " ".join(args)
@@ -52,11 +95,11 @@ class Handlers:
                 await update.message.reply_text(f"❌ Device '{name}' tidak ditemukan")
                 return
 
-            text = await self._get_device_status(device, now)
+            text = await self._get_device_status(device, datetime.utcnow())
             await update.message.reply_text(text, parse_mode="Markdown")
         else:
-            devices = await self.storage.get_latest_logs_for_all_devices()
-            if not devices:
+            results, now = await self._gather_live_data()
+            if not results:
                 await update.message.reply_text(
                     "📭 Belum ada device terdaftar.\n"
                     "Untuk ADB: /register <ip> <nama>\n"
@@ -64,58 +107,48 @@ class Handlers:
                 )
                 return
 
-            lines = ["🔋 *Battery Status*\n"]
-            for d in devices:
-                if d["device_type"] == "adb":
-                    info = await self.adb.get_battery_info(
-                        d["ip_address"], d["port"]
+            date_str = now.strftime("%-d %b %Y, %H:%M")
+            lines = [f"🔋 *Presentase Baterai* - {date_str}\n"]
+            for r in results:
+                if r["online"] is True:
+                    suffix = " ⚡️" if r["status"] == "Charging" else ""
+                    lines.append(
+                        f"*{r['name']}*: {r['level']}% ({r['status']}){suffix}"
                     )
-                    if info:
-                        await self.storage.update_device_last_seen(d["id"], now.isoformat())
-                        await self.storage.insert_battery_log(
-                            d["id"], info["level"], info["temperature"], info["status"]
-                        )
-                        lines.append(self._format_status(d["name"], info))
-                    else:
-                        lines.append(f"📱 *{d['name']}*: ⚠️ Unreachable")
+                elif r["online"] is False:
+                    lines.append(f"*{r['name']}*: ⚠️ Unreachable")
                 else:
-                    latest = await self._get_latest_app_log(d["id"])
-                    if latest:
-                        offline = now - timedelta(minutes=10) > datetime.fromisoformat(latest["recorded_at"])
-                        icon = " 🔴" if offline else ""
-                        lines.append(
-                            f"📱 *{d['name']}*: {latest['level']}% ({latest['status']})  {latest['temperature']}°C{icon}"
-                        )
-                    else:
-                        lines.append(f"📱 *{d['name']}*: ⏳ Menunggu data pertama...")
+                    lines.append(f"*{r['name']}*: ⏳ Menunggu data pertama...")
+
 
             await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+
+    cek = status
 
     async def _get_device_status(self, device, now):
         if device["device_type"] == "adb":
             info = await self.adb.get_battery_info(device["ip_address"], device["port"])
             if not info:
-                return f"📱 *{device['name']}*\n⚠️ Device unreachable"
+                return f"*{device['name']}*\n⚠️ Device unreachable"
             await self.storage.update_device_last_seen(device["id"], now.isoformat())
             await self.storage.insert_battery_log(
                 device["id"], info["level"], info["temperature"], info["status"]
             )
-            return self._format_status(device["name"], info)
+            suffix = " ⚡️" if info["status"] == "Charging" else ""
+            return f"*{device['name']}*: {info['level']}% ({info['status']}){suffix}"
         else:
             latest = await self._get_latest_app_log(device["id"])
             if not latest:
-                return f"📱 *{device['name']}*\n⏳ Belum ada data"
+                return f"*{device['name']}*\n⏳ Belum ada data"
             offline = now - timedelta(minutes=10) > datetime.fromisoformat(latest["recorded_at"])
-            status = f"📱 *{device['name']}*: {latest['level']}% ({latest['status']})  {latest['temperature']}°C"
+            suffix = " ⚡️" if latest["status"] == "Charging" else ""
+            text = f"*{device['name']}*: {latest['level']}% ({latest['status']}){suffix}"
             if offline:
-                status += "\n⚠️ *Offline* (last seen >10 menit lalu)"
-            return status
+                text += "\n⚠️ *Offline*"
+            return text
 
     async def _get_latest_app_log(self, device_pk):
-        summary = await self.storage.get_history_summary(device_pk, hours=1)
-        if not summary or summary["total_readings"] == 0:
-            return None
-        since = (datetime.utcnow() - timedelta(hours=1)).isoformat()
+        since = (datetime.utcnow() - timedelta(hours=24)).isoformat()
         async with aiosqlite.connect(self.storage.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
@@ -124,30 +157,6 @@ class Handlers:
             )
             row = await cursor.fetchone()
             return dict(row) if row else None
-
-    def _format_status(self, name, info):
-        level = info["level"]
-        status = info["status"]
-        temp = info["temperature"]
-
-        if level <= 20:
-            icon = "🪫"
-        elif level <= 50:
-            icon = "🔋"
-        else:
-            icon = "🔋"
-
-        if status == "Charging":
-            status_icon = "⚡"
-        elif status == "Full":
-            status_icon = "✅"
-        elif status == "Discharging":
-            status_icon = "📉"
-        else:
-            status_icon = "❓"
-
-        temp_str = f"{temp}°C" if temp is not None else "N/A"
-        return f"📱 *{name}*: {icon} {level}% ({status}) {status_icon}  {temp_str}"
 
     async def history(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self._auth(update):
@@ -167,7 +176,7 @@ class Handlers:
         summary = await self.storage.get_history_summary(device["id"], hours=24)
         if not summary or summary["total_readings"] == 0:
             await update.message.reply_text(
-                f"📱 *{name}*\nBelum ada data historis", parse_mode="Markdown"
+                f" *{name}*\nBelum ada data historis", parse_mode="Markdown"
             )
             return
 
@@ -249,7 +258,7 @@ class Handlers:
             await update.message.reply_text("📭 Belum ada device terdaftar")
             return
 
-        lines = ["📱 *Registered Devices*\n"]
+        lines = [" *Registered Devices*\n"]
         for d in devices:
             last_seen = d["last_seen"] or "Never"
             device_type = "📶 App" if d["device_type"] == "app" else "🔌 ADB"
@@ -319,6 +328,7 @@ class Handlers:
     def get_handlers(self):
         return [
             CommandHandler("start", self.start),
+            CommandHandler("cek", self.cek),
             CommandHandler("status", self.status),
             CommandHandler("history", self.history),
             CommandHandler("register", self.register),

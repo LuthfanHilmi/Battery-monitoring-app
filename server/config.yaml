@@ -10,7 +10,7 @@ adb:
 
 api:
   port: 8000
-  host: "0.0.0.0"
+  host: "10.1.60.217"
 
 database:
   path: "data/battery_monitor.db"
